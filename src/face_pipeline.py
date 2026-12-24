@@ -118,9 +118,9 @@ def square_crop_box(box, frame_width, frame_height, margin=0.5):
     return left, top, side
 
 
-def crop_face(frame, box, size=FACE_SIZE):
+def crop_face(frame, box, size=FACE_SIZE, margin=0.5):
     """Cut one face out of the frame and resize it to size x size."""
-    left, top, side = square_crop_box(box, frame.shape[1], frame.shape[0])
+    left, top, side = square_crop_box(box, frame.shape[1], frame.shape[0], margin)
     crop = frame[top:top + side, left:left + side]
     # INTER_AREA is best for shrinking, INTER_CUBIC for enlarging.
     method = cv2.INTER_AREA if side > size else cv2.INTER_CUBIC
