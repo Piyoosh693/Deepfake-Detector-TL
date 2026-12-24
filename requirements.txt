@@ -7,6 +7,16 @@ mediapipe>=0.10.14
 torch>=2.2
 torchvision>=0.17
 
+# Week 2: pre-trained model and web app
+transformers>=5.0
+huggingface_hub>=1.0
+pillow>=10.0
+streamlit>=1.40
+
+# Week 2: test examples (read Parquet files, count results)
+pyarrow>=15.0
+pandas>=2.0
+
 # Visualisation / notebooks
 matplotlib>=3.8
 ipykernel>=6.29
