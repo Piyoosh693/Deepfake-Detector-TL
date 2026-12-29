@@ -285,3 +285,88 @@ python src/test_examples.py            # downloads about 300 MB of test pictures
 - Far-away faces are still missed by the face detector (Week 1).
 
 Credits: [OpenForensics](https://zenodo.org/record/5528418) (CC BY 4.0) faces in the screenshots and notebook; [140k Real and Fake Faces](https://huggingface.co/datasets/TheKernel01/140k-Real-and-Fake-Faces) for test pictures (kept out of the repository); Week 1 sample videos as above.
+
+---
+
+# Improved model: fine-tuned on varied fakes
+
+The Week 2 model (dima806) is weak on fakes it was not trained on, so I fine-tuned a second model and the app now uses it. The Week 2 section above, its notebook and its screenshots describe the first version.
+
+**Base model:** [`buildborderless/CommunityForensics-DeepfakeDet-ViT`](https://huggingface.co/buildborderless/CommunityForensics-DeepfakeDet-ViT) (ViT-Small, MIT), fine-tuned on an RTX 4050 laptop GPU.
+
+## Results
+
+Same test faces for both models. Every kind of face counts equally. "Balanced" is the average of real-correct and fake-correct at threshold 0.5.
+
+| | dima806 | Fine-tuned |
+|---|---|---|
+| **Balanced accuracy** | 57.6% | **92.8%** |
+| Real faces called real | 79.6% | **90.6%** |
+| Fakes caught | 35.6% | **95.0%** |
+| AUC | 0.70 | **0.98** |
+| Newer face swaps (InsightFace) | 5% | **89%** |
+| Inpainting / text-to-image / StyleGAN fakes | 8% / 9% / 56% | **96% / 99% / 98%** |
+| OpenForensics fakes (dima806's own training data) | **100%** | 93% |
+| LFW real photos (never trained on) | **92%** | 89% |
+| Webcam video, real (never trained on) | 46% | **87%** |
+
+**A new face-swap tool.** A separate model that never trained on the InsightFace swaps still caught 73% of them. This is one tool, and it saw other fakes from the same dataset, so new tools may do worse.
+
+**Small faces.** When faces are shrunk to about 33 pixels, balanced accuracy drops to 80.5%.
+
+## How it was trained
+
+- **Data:** 23,839 faces from the sources below. 70% train, 10% validation, 20% test. DeepFakeFace is split by person, the others by picture. LFW and the two Week 1 videos were never trained on.
+- **Self-blended images** ([Shiohara and Yamasaki, CVPR 2022](https://arxiv.org/abs/2204.08376)): a real face is changed slightly and blended back onto itself, which leaves the same edges as a face swap.
+- **Same picture damage on real and fake faces** (blur, low resolution, noise, JPEG), so picture quality cannot give the answer away.
+- **Same crop, size and JPEG quality** for every picture, in training and in the app.
+
+| Source | Real | Fake |
+|---|---|---|
+| [OpenForensics copy](https://huggingface.co/datasets/Hemg/deepfake-and-real-images) | yes | swapped or edited faces |
+| [140k Real and Fake Faces](https://huggingface.co/datasets/TheKernel01/140k-Real-and-Fake-Faces) | FFHQ | StyleGAN |
+| [DeepFakeFace](https://huggingface.co/datasets/OpenRL/DeepFakeFace) | IMDB-WIKI | InsightFace swaps, inpainting, text-to-image |
+| [FairFace](https://huggingface.co/datasets/HuggingFaceM4/FairFace) | yes | |
+| [LFW](https://huggingface.co/datasets/bitmind/lfw) (test only) | yes | |
+
+Some of these allow only non-commercial use or have unclear terms. This is a student research project, and no dataset pictures are uploaded apart from the credited examples above.
+
+## "Not sure"
+
+The app does not force an answer when:
+- the Fake score is between 19% and 81% (limits chosen on validation faces), or
+- the face box is smaller than 64 pixels.
+
+With the score rule alone, the model answers for 86% of the normal-size test faces and is right on 96% of those.
+
+## What I tried first
+
+A linear model or XGBoost on top of the two frozen models reached about 91% on familiar fakes, but only 40-78% when a whole dataset was left out of training. Fine-tuning with self-blended images was the better direction.
+
+## Limits
+
+- 6 of 30 real corridor faces are still called AI-Manipulated, 15 are Not sure and 9 are right. The 64-pixel rule was added after looking at this video, so it is not an independent test of that rule.
+- New kinds of fakes, heavy compression and faces turned fully sideways can still fool it.
+- The webcam result comes from one woman in one video.
+- `results/week3_test_examples.csv` may contain pictures the model trained on. Use the table above instead.
+
+## How to run
+
+The trained model (87 MB) is not in this repository. Without it the app uses dima806. To make it yourself (needs an NVIDIA GPU, about 30 minutes):
+
+```bash
+pip install -r requirements.txt
+python src/collect_faces.py openforensics stylegan fairface lfw webcam dff:wiki dff:insight dff:inpainting dff:text2img
+python src/finetune.py --name full
+python src/finetune.py --name final --start-from full --smallest 0.12 --steps 750 --rate 1.5e-5
+python src/compare_models.py full final
+streamlit run app.py
+```
+
+| File | Purpose |
+|---|---|
+| `src/collect_faces.py` | Downloads and crops the faces |
+| `src/finetune.py` | Self-blending, training and testing |
+| `src/compare_models.py` | Compares models, small faces, "Not sure" limits |
+| `src/build_face_set.py`, `src/train_ensemble.py` | The first experiment with XGBoost and a linear model |
+| `results/week3_*.json` | All measured numbers |

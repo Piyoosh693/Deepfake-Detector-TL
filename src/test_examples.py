@@ -4,7 +4,8 @@ Run from the project root (downloads about 300 MB the first time):
     python src/test_examples.py
 
 Images are saved in data/test_examples/ (not uploaded to GitHub).
-Every prediction is saved in results/week2_test_examples.csv.
+Every prediction is saved in results/week3_test_examples.csv.
+results/week2_test_examples.csv holds the first run, with dima806 alone.
 
 Three groups, chosen to show where the model works and where it does not:
   openforensics  Real and fake faces from the dataset the model was trained on.
@@ -20,12 +21,12 @@ import cv2
 import pyarrow.parquet as pq
 from huggingface_hub import HfFileSystem, hf_hub_download
 
-from detector import DeepfakeClassifier, analyse_image, read_image
+from detector import analyse_image, load_classifier, read_image
 from face_pipeline import extract_frames, load_detector
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "data" / "test_examples"
-RESULTS = ROOT / "results" / "week2_test_examples.csv"
+RESULTS = ROOT / "results" / "week3_test_examples.csv"
 PER_CLASS = 10           # images per group and class: enough to look at, far too few to measure accuracy
 
 
@@ -76,7 +77,7 @@ def main():
         collect_stylegan()
         collect_video_frames()
 
-    classifier = DeepfakeClassifier()
+    classifier = load_classifier()
     rows = []
     with load_detector() as face_detector:
         for path in sorted(EXAMPLES.glob("*/*/*.jpg")):
@@ -87,7 +88,7 @@ def main():
                              "prediction": "no face", "real": "", "fake": ""})
             for i, face in enumerate(result["faces"]):
                 rows.append({"group": group, "file": path.name, "truth": truth, "face": i,
-                             "prediction": "fake" if face["label"] == "AI-Manipulated" else "real",
+                             "prediction": {"AI-Manipulated": "fake", "Real": "real"}.get(face["label"], "not sure"),
                              "real": f"{face['real']:.3f}", "fake": f"{face['fake']:.3f}"})
 
     RESULTS.parent.mkdir(exist_ok=True)
@@ -96,15 +97,15 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
 
-    print(f"{'group':<14}{'truth':<6}{'faces':>6}{'called real':>13}{'called fake':>13}{'no face':>9}")
+    print(f"{'group':<14}{'truth':<6}{'faces':>6}{'called real':>13}{'called fake':>13}{'not sure':>10}{'no face':>9}")
     for group in ("openforensics", "stylegan", "video"):
         for truth in ("real", "fake"):
             mine = [r for r in rows if r["group"] == group and r["truth"] == truth]
             if not mine:
                 continue
             count = lambda value: sum(r["prediction"] == value for r in mine)
-            faces = count("real") + count("fake")
-            print(f"{group:<14}{truth:<6}{faces:>6}{count('real'):>13}{count('fake'):>13}{count('no face'):>9}")
+            faces = count("real") + count("fake") + count("not sure")
+            print(f"{group:<14}{truth:<6}{faces:>6}{count('real'):>13}{count('fake'):>13}{count('not sure'):>10}{count('no face'):>9}")
     print(f"\nEvery prediction: {RESULTS.relative_to(ROOT)}")
 
 

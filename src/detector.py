@@ -14,12 +14,14 @@ import cv2
 import numpy as np
 import torch
 from PIL import Image, ImageOps
-from transformers import AutoImageProcessor, AutoModelForImageClassification
+from transformers import AutoImageProcessor, AutoModelForImageClassification, ViTForImageClassification
 
 from face_pipeline import crop_face, detect_faces, load_detector
 
 MODEL_ID = "dima806/deepfake_vs_real_image_detection"
 MODEL_URL = f"https://huggingface.co/{MODEL_ID}"
+# Week 3: our own fine-tuned model, made by src/finetune.py. Used when the folder exists.
+FINETUNED_DIR = Path(__file__).resolve().parent.parent / "models" / "final"
 
 # The model was trained on 256 x 256 face pictures where the picture is about
 # 2.4 times as wide as the face box. Margin 1.4 makes our crops look the same
@@ -28,6 +30,7 @@ MODEL_URL = f"https://huggingface.co/{MODEL_ID}"
 CROP_MARGIN = 1.4
 MAX_SIDE = 1600          # bigger photos are shrunk first: faster, same faces
 THRESHOLD = 0.5          # call a face fake when P(fake) is at least this
+MIN_FACE = 64            # smaller face boxes (pixels) are "Not sure": validation accuracy drops from 89% to 84% at 48
 
 
 # ---------- 1. Reading an image safely ----------
@@ -50,15 +53,18 @@ def read_image(data):
 
 # ---------- 2. Cropping a face the way the model expects ----------
 
-def model_crop(image_bgr, box):
-    """Week 1's square crop, with the wider margin this model was trained on. Returns RGB."""
-    return cv2.cvtColor(crop_face(image_bgr, box, margin=CROP_MARGIN), cv2.COLOR_BGR2RGB)
+def model_crop(image_bgr, box, size=224):
+    """Week 1's square crop, with the wider margin the models were trained on. Returns RGB."""
+    return cv2.cvtColor(crop_face(image_bgr, box, size=size, margin=CROP_MARGIN), cv2.COLOR_BGR2RGB)
 
 
 # ---------- 3. The pre-trained classifier ----------
 
 class DeepfakeClassifier:
     """A Hugging Face image classifier that answers Real or Fake for face pictures."""
+
+    name, crop_size = "dima806 (pre-trained)", 224
+    not_sure = (THRESHOLD, THRESHOLD)       # no "Not sure" band: we did not tune one for this model
 
     def __init__(self, model_id=MODEL_ID, device=None):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -83,22 +89,63 @@ class DeepfakeClassifier:
                 for row in probabilities]
 
 
+class FineTunedClassifier:
+    """Week 3: the CommunityForensics ViT after our own training. One output: P(fake)."""
+
+    name, crop_size = "Fine-tuned CommunityForensics ViT", 256
+    not_sure = (0.19, 0.81)                 # chosen on validation faces by src/compare_models.py
+
+    def __init__(self, folder=FINETUNED_DIR, device=None):
+        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.model = ViTForImageClassification.from_pretrained(folder).eval().to(self.device)
+        self.mean = torch.tensor([0.48145466, 0.4578275, 0.40821073]).view(1, 3, 1, 1)
+        self.std = torch.tensor([0.26862954, 0.26130258, 0.27577711]).view(1, 3, 1, 1)
+
+    @staticmethod
+    def _prepare(face_rgb):
+        """Same size and JPEG step as every training picture."""
+        bgr = cv2.cvtColor(face_rgb, cv2.COLOR_RGB2BGR)
+        if bgr.shape[:2] != (256, 256):
+            bgr = cv2.resize(bgr, (256, 256), interpolation=cv2.INTER_AREA)
+        saved = cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, 90])[1]
+        return cv2.cvtColor(cv2.imdecode(saved, cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+
+    def predict(self, faces_rgb):
+        if not faces_rgb:
+            return []
+        batch = torch.from_numpy(np.stack([self._prepare(f) for f in faces_rgb]))
+        batch = (batch.permute(0, 3, 1, 2).float() / 255 - self.mean) / self.std
+        with torch.inference_mode():
+            logits = self.model(batch.to(self.device), interpolate_pos_encoding=True).logits[:, 0]
+        return [{"real": 1 - p, "fake": p} for p in logits.sigmoid().cpu().tolist()]
+
+
+def load_classifier():
+    """Our fine-tuned model if it is on this computer, otherwise the Week 2 model."""
+    return FineTunedClassifier() if (FINETUNED_DIR / "config.json").exists() else DeepfakeClassifier()
+
+
 # ---------- 4. Everything together ----------
 
-def verdict(probabilities, threshold=THRESHOLD):
-    """Label and confidence for one face."""
-    if probabilities["fake"] >= threshold:
-        return "AI-Manipulated", probabilities["fake"]
-    return "Real", probabilities["real"]
+def verdict(probabilities, box, not_sure=(THRESHOLD, THRESHOLD)):
+    """Label, confidence and, for "Not sure", the reason."""
+    low, high = not_sure
+    confidence = max(probabilities["real"], probabilities["fake"])
+    if max(box[2], box[3]) < MIN_FACE:
+        return "Not sure", confidence, "The face is too small to judge."
+    if low <= probabilities["fake"] < high:
+        return "Not sure", confidence, "The score is too close to call."
+    return ("AI-Manipulated" if probabilities["fake"] >= high else "Real"), confidence, ""
 
 
 def draw_results(image_bgr, faces):
-    """Copy of the image with a numbered box on every face: green = Real, red = AI-Manipulated."""
+    """Copy of the image with numbered boxes: green = Real, red = AI-Manipulated, orange = Not sure."""
+    colours = {"Real": (0, 200, 0), "AI-Manipulated": (0, 0, 230), "Not sure": (0, 140, 255)}   # BGR
     picture = image_bgr.copy()
     thickness = max(2, round(max(picture.shape[:2]) / 400))     # thicker lines on big photos
     for number, face in enumerate(faces, 1):
         x, y, w, h = face["box"][:4]
-        colour = (0, 200, 0) if face["label"] == "Real" else (0, 0, 230)   # BGR
+        colour = colours[face["label"]]
         cv2.rectangle(picture, (x, y), (x + w, y + h), colour, thickness)
         cv2.putText(picture, f"Face {number}", (x, max(y - 8, 20)), cv2.FONT_HERSHEY_SIMPLEX,
                     thickness / 3, colour, thickness)
@@ -108,12 +155,12 @@ def draw_results(image_bgr, faces):
 def analyse_image(image_bgr, face_detector, classifier):
     """Find every face, classify each one. Returns a dictionary the app and the CLI can show."""
     boxes = sorted(detect_faces(face_detector, image_bgr), key=lambda box: box[0])   # left to right
-    crops = [model_crop(image_bgr, box) for box in boxes]
+    crops = [model_crop(image_bgr, box, classifier.crop_size) for box in boxes]
     faces = []
     for box, crop, probabilities in zip(boxes, crops, classifier.predict(crops)):
-        label, confidence = verdict(probabilities)
+        label, confidence, reason = verdict(probabilities, box, classifier.not_sure)
         faces.append({"box": box, "crop": crop, "real": probabilities["real"],
-                      "fake": probabilities["fake"], "label": label, "confidence": confidence})
+                      "fake": probabilities["fake"], "label": label, "confidence": confidence, "reason": reason})
     return {"faces": faces, "boxed": draw_results(image_bgr, faces)}
 
 
@@ -123,8 +170,8 @@ def main():
     parser.add_argument("--save", help="folder for the face crops and the image with boxes")
     args = parser.parse_args()
 
-    classifier = DeepfakeClassifier()
-    print(f"Model: {MODEL_ID} on {classifier.device}\n")
+    classifier = load_classifier()
+    print(f"Model: {classifier.name} on {classifier.device}\n")
     with load_detector() as face_detector:
         for path in args.images:
             try:
@@ -138,7 +185,7 @@ def main():
                 continue
             print(f"{path}: {len(result['faces'])} face(s)")
             for i, face in enumerate(result["faces"], 1):
-                print(f"  face {i}: {face['label']:<14}  Real {face['real']:6.1%}   Fake {face['fake']:6.1%}")
+                print(f"  face {i}: {face['label']:<14}  Real {face['real']:6.1%}   Fake {face['fake']:6.1%}   {face['reason']}")
             print()
             if args.save:
                 out = Path(args.save)
