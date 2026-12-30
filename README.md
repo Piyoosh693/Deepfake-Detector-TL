@@ -294,6 +294,8 @@ The Week 2 model (dima806) is weak on fakes it was not trained on, so I fine-tun
 
 **Base model:** [`buildborderless/CommunityForensics-DeepfakeDet-ViT`](https://huggingface.co/buildborderless/CommunityForensics-DeepfakeDet-ViT) (ViT-Small, MIT), fine-tuned on an RTX 4050 laptop GPU.
 
+**Trained model:** [`PIYOOSH29/deepfake-face-detector`](https://huggingface.co/PIYOOSH29/deepfake-face-detector). The app downloads it (about 84 MB) when `models/final` is missing.
+
 ## Results
 
 Same test faces for both models. Every kind of face counts equally. "Balanced" is the average of real-correct and fake-correct at threshold 0.5.

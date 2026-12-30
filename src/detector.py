@@ -20,7 +20,8 @@ from face_pipeline import crop_face, detect_faces, load_detector
 
 MODEL_ID = "dima806/deepfake_vs_real_image_detection"
 MODEL_URL = f"https://huggingface.co/{MODEL_ID}"
-# Week 3: our own fine-tuned model, made by src/finetune.py. Used when the folder exists.
+# Week 3: our own fine-tuned model, made by src/finetune.py. Downloaded from Hugging Face when the folder is missing.
+FINETUNED_ID = "PIYOOSH29/deepfake-face-detector"
 FINETUNED_DIR = Path(__file__).resolve().parent.parent / "models" / "final"
 
 # The model was trained on 256 x 256 face pictures where the picture is about
@@ -95,9 +96,9 @@ class FineTunedClassifier:
     name, crop_size = "Fine-tuned CommunityForensics ViT", 256
     not_sure = (0.19, 0.81)                 # chosen on validation faces by src/compare_models.py
 
-    def __init__(self, folder=FINETUNED_DIR, device=None):
+    def __init__(self, source=FINETUNED_DIR, device=None):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        self.model = ViTForImageClassification.from_pretrained(folder).eval().to(self.device)
+        self.model = ViTForImageClassification.from_pretrained(source).eval().to(self.device)
         self.mean = torch.tensor([0.48145466, 0.4578275, 0.40821073]).view(1, 3, 1, 1)
         self.std = torch.tensor([0.26862954, 0.26130258, 0.27577711]).view(1, 3, 1, 1)
 
@@ -121,8 +122,14 @@ class FineTunedClassifier:
 
 
 def load_classifier():
-    """Our fine-tuned model if it is on this computer, otherwise the Week 2 model."""
-    return FineTunedClassifier() if (FINETUNED_DIR / "config.json").exists() else DeepfakeClassifier()
+    """Our fine-tuned model, from this computer or Hugging Face. If neither works, the Week 2 model."""
+    if (FINETUNED_DIR / "config.json").exists():
+        return FineTunedClassifier()
+    try:
+        return FineTunedClassifier(FINETUNED_ID)
+    except OSError as error:
+        print(f"WARNING: could not download {FINETUNED_ID}, using the weaker Week 2 model.\n{error}")
+        return DeepfakeClassifier()
 
 
 # ---------- 4. Everything together ----------
