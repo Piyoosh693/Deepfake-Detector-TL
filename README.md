@@ -354,7 +354,7 @@ A linear model or XGBoost on top of the two frozen models reached about 91% on f
 
 ## How to run
 
-The trained model (87 MB) is not in this repository. Without it the app uses dima806. To make it yourself (needs an NVIDIA GPU, about 30 minutes):
+The app downloads the trained model by itself, so `streamlit run app.py` is enough. To train it yourself (needs an NVIDIA GPU, about 30 minutes):
 
 ```bash
 pip install -r requirements.txt
@@ -372,3 +372,105 @@ streamlit run app.py
 | `src/compare_models.py` | Compares models, small faces, "Not sure" limits |
 | `src/build_face_set.py`, `src/train_ensemble.py` | The first experiment with XGBoost and a linear model |
 | `results/week3_*.json` | All measured numbers |
+
+---
+
+# Week 3: Video Analysis and Model Comparison
+
+The app now also takes short videos (MP4, MOV, AVI, WEBM, MKV). Explained step by step in [`notebooks/week3_video.ipynb`](notebooks/week3_video.ipynb).
+
+```
+Video → up to 16 evenly spaced frames → faces → Fake score per frame → average → Real / Not sure / AI-Manipulated
+```
+
+- A frame's score is its most suspicious face, because a video is fake if anyone in it is fake.
+- The average decides, so one bad frame cannot call a video fake.
+- With fewer than 3 frames showing a clear face, the answer is Not sure.
+
+![Video result in the app: a real, re-compressed webcam clip marked Not sure](screenshots/week3_video_app.jpg)
+
+## A second model, for videos
+
+Our photo model got only 60% of the test videos right. So a copy of it was trained further on video frames. Photos still use the photo model, which did not change.
+
+- **Data:** 770 [FaceForensics++](https://github.com/ondyari/FaceForensics) videos (compressed c23 version): 220 real and 110 from each of 5 fake methods, 32 frames per video.
+- **Pairs:** every fake frame is shown next to the real frame it was made from, so the only difference is the manipulation.
+- **Tighter crop:** 1.5 times the face box instead of 2.4, so small traces around the mouth survive.
+- **Light picture damage only**, plus 15% self-blended fakes.
+- A 384-pixel version was also tried. On the tuning videos it was no better than 256 pixels (AUC 0.983 and 0.978), so the faster 256-pixel version is used.
+
+## Results
+
+120 FaceForensics++ videos (60 real, 12 from each of 5 methods) and 120 [Celeb-DF v2](https://github.com/yuezunli/celeb-deepfakeforensics) videos (60 real, 60 fake). No person in the FaceForensics++ test videos was used for training or tuning. Celeb-DF was never used for training or tuning at all.
+
+| | dima806 | Our photo model | Our video model |
+|---|---|---|---|
+| **FaceForensics++ accuracy** (guessing gives 50%) | 49% | 60% | **82%** |
+| 95% range, because the test is small | 41-58% | 51-68% | 75-88% |
+| AUC | 0.51 | 0.71 | **0.95** |
+| Real videos called real | 54 of 60 | 45 of 60 | 46 of 60 |
+| Fake videos caught | 5 of 60 | 27 of 60 | **52 of 60** |
+| **Celeb-DF accuracy** | 50% | 61% | **74%** |
+| 95% range | 41-59% | 52-69% | 66-82% |
+| AUC | 0.54 | 0.68 | **0.85** |
+
+![Confusion matrices and results by fake method](screenshots/week3_video_report.png)
+
+These numbers force an answer at 50%. The app may also say Not sure (average between 37% and 63%):
+
+| | Answered | Right when it answered |
+|---|---|---|
+| FaceForensics++ | 101 of 120 | 94 (93%) |
+| Celeb-DF | 92 of 120 | 73 (79%) |
+
+## Where it succeeds and fails
+
+- **Face swaps in FaceForensics++:** all 36 caught (Deepfakes, FaceShifter, FaceSwap).
+- **Mouth-only fakes:** NeuralTextures is the hardest, 6 of 12 caught. Face2Face: 10 of 12.
+- **False alarms:** 14 of 60 real FaceForensics++ videos and 21 of 60 real Celeb-DF videos were called fake.
+- **New datasets are harder:** 74% on Celeb-DF against 82% on FaceForensics++.
+- **dima806 is guessing.** It calls almost every video real.
+- There are only 12 test videos per method, so those numbers are hints.
+- The tuning videos gave about 90%. That number is too optimistic, because they were used to choose the model.
+
+## How to run
+
+```bash
+python src/download_assets.py
+streamlit run app.py                 # photos and videos
+python src/video.py my_video.mp4     # the same check in the terminal
+python src/test_video.py             # quick self-check of the video logic
+
+# Repeat the training (NVIDIA GPU, about 11 minutes on an RTX 4050 laptop after the downloads)
+python src/collect_videos.py --train # 770 training videos, about 1.5 GB
+python src/collect_videos.py         # 200 tuning and test videos, about 380 MB
+python src/collect_celeb.py          # 120 Celeb-DF videos, about 200 MB
+python src/collect_video_faces.py    # cut out the faces
+python src/finetune_video.py --name video
+python src/score_videos.py           # score all 320 test and tuning videos with every model
+python src/video_report.py           # numbers and charts
+```
+
+The trained video model is not in this repository. Without `models/video`, the app uses the photo model for videos too.
+
+The videos are not in this repository either. FaceForensics++ is for non-commercial research and education, and both datasets ask for a request form. Please read their terms before using them.
+
+| File | Purpose |
+|---|---|
+| `src/video.py` | Samples frames, scores them and gives one answer |
+| `src/test_video.py` | Self-check of the video logic |
+| `src/collect_videos.py`, `src/collect_celeb.py` | Download the videos |
+| `src/collect_video_faces.py` | Cuts the faces out of the training videos |
+| `src/finetune_video.py` | Trains the video model |
+| `src/score_videos.py` | Scores every video with all three models |
+| `src/video_report.py` | Accuracy, confusion matrices and charts |
+| `app.py`, `src/detector.py`, `src/face_pipeline.py`, `src/finetune.py` | Changed: video upload, video model, faster frame reading, small helpers |
+| `results/week3_video_scores.json`, `results/week3_video_report.json` | All scores and numbers |
+
+## Limits
+
+- 120 videos per test is a small set, so the numbers are rough.
+- **Re-compressed videos can look fake.** The original webcam sample (a real person) scores 20% and is called Real. A 10-second clip of it, saved again with stronger compression, scores 61% and gets Not sure. Videos forwarded through chat apps may have the same problem.
+- The app checks at most 16 frames, so a short fake part in a long video can be missed.
+- People are not followed from frame to frame.
+- Only the picture is checked, not the sound.

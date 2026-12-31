@@ -58,8 +58,10 @@ def load_faces():
     return splits, is_fake
 
 
-def self_blend(face, rng):
-    """Blend a slightly changed copy of a real face back onto itself: a fake with no fake tool."""
+def self_blend(face, rng, zoom_in=1.0):
+    """Blend a slightly changed copy of a real face back onto itself: a fake with no fake tool.
+
+    zoom_in: how much larger the face is in the picture than in our photo crops."""
     size = face.shape[0]
     changed = face.astype(np.float32)
     changed = changed * rng.uniform(0.85, 1.15) + rng.uniform(-15, 15, 3)          # brightness and colour
@@ -76,7 +78,7 @@ def self_blend(face, rng):
     # A wobbly oval over the face, with soft edges
     angles = np.linspace(0, 2 * np.pi, 14, endpoint=False)
     radius = rng.uniform(0.85, 1.15, 14)
-    wide, tall = size * rng.uniform(0.15, 0.24), size * rng.uniform(0.19, 0.30)
+    wide, tall = zoom_in * size * rng.uniform(0.15, 0.24), zoom_in * size * rng.uniform(0.19, 0.30)
     points = np.stack([middle + wide * radius * np.cos(angles), middle + tall * radius * np.sin(angles)], 1)
     mask = np.zeros((size, size), np.float32)
     cv2.fillPoly(mask, [points.astype(np.int32)], 1.0)

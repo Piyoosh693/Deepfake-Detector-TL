@@ -33,12 +33,11 @@ def extract_frames(video_path, every_seconds=1.0):
     step = max(1, round(fps * every_seconds))        # keep 1 frame out of every `step`
 
     frames, number = [], 0
-    while True:
-        ok, frame = video.read()
-        if not ok:                                   # no frames left
-            break
+    while video.grab():                              # step to the next frame, False at the end
         if number % step == 0:
-            frames.append((number, frame))
+            ok, frame = video.retrieve()             # only turn the frames we keep into pictures
+            if ok:
+                frames.append((number, frame))
         number += 1
     video.release()
     return frames

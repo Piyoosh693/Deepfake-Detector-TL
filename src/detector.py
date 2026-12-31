@@ -8,6 +8,7 @@ Every step is explained in notebooks/week2_classifier.ipynb.
 Before importing this file, put src/ on the Python path (app.py does this).
 """
 import argparse
+import json
 from pathlib import Path
 
 import cv2
@@ -23,6 +24,8 @@ MODEL_URL = f"https://huggingface.co/{MODEL_ID}"
 # Week 3: our own fine-tuned model, made by src/finetune.py. Downloaded from Hugging Face when the folder is missing.
 FINETUNED_ID = "PIYOOSH29/deepfake-face-detector"
 FINETUNED_DIR = Path(__file__).resolve().parent.parent / "models" / "final"
+# A second model, trained further on video frames by src/finetune_video.py. Used for videos only.
+VIDEO_DIR = FINETUNED_DIR.parent / "video"
 
 # The model was trained on 256 x 256 face pictures where the picture is about
 # 2.4 times as wide as the face box. Margin 1.4 makes our crops look the same
@@ -36,6 +39,12 @@ MIN_FACE = 64            # smaller face boxes (pixels) are "Not sure": validatio
 
 # ---------- 1. Reading an image safely ----------
 
+def shrink(image):
+    """Make very big pictures at most MAX_SIDE pixels wide or tall."""
+    scale = MAX_SIDE / max(image.shape[:2])
+    return cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else image
+
+
 def read_image(data):
     """Turn uploaded bytes (or a file path) into a BGR image. ValueError if it is not an image."""
     try:
@@ -45,18 +54,14 @@ def read_image(data):
     except Exception as error:
         raise ValueError(f"This file is not an image that can be opened ({error}).") from error
 
-    image = cv2.cvtColor(np.array(picture), cv2.COLOR_RGB2BGR)
-    scale = MAX_SIDE / max(image.shape[:2])
-    if scale < 1:
-        image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-    return image
+    return shrink(cv2.cvtColor(np.array(picture), cv2.COLOR_RGB2BGR))
 
 
 # ---------- 2. Cropping a face the way the model expects ----------
 
-def model_crop(image_bgr, box, size=224):
-    """Week 1's square crop, with the wider margin the models were trained on. Returns RGB."""
-    return cv2.cvtColor(crop_face(image_bgr, box, size=size, margin=CROP_MARGIN), cv2.COLOR_BGR2RGB)
+def model_crop(image_bgr, box, size=224, margin=CROP_MARGIN):
+    """Week 1's square crop, with the margin the model was trained on. Returns RGB."""
+    return cv2.cvtColor(crop_face(image_bgr, box, size=size, margin=margin), cv2.COLOR_BGR2RGB)
 
 
 # ---------- 3. The pre-trained classifier ----------
@@ -64,7 +69,7 @@ def model_crop(image_bgr, box, size=224):
 class DeepfakeClassifier:
     """A Hugging Face image classifier that answers Real or Fake for face pictures."""
 
-    name, crop_size = "dima806 (pre-trained)", 224
+    name, crop_size, margin = "dima806 (pre-trained)", 224, CROP_MARGIN
     not_sure = (THRESHOLD, THRESHOLD)       # no "Not sure" band: we did not tune one for this model
 
     def __init__(self, model_id=MODEL_ID, device=None):
@@ -93,7 +98,7 @@ class DeepfakeClassifier:
 class FineTunedClassifier:
     """Week 3: the CommunityForensics ViT after our own training. One output: P(fake)."""
 
-    name, crop_size = "Fine-tuned CommunityForensics ViT", 256
+    name, crop_size, margin = "Fine-tuned CommunityForensics ViT", 256, CROP_MARGIN
     not_sure = (0.19, 0.81)                 # chosen on validation faces by src/compare_models.py
 
     def __init__(self, source=FINETUNED_DIR, device=None):
@@ -119,6 +124,27 @@ class FineTunedClassifier:
         with torch.inference_mode():
             logits = self.model(batch.to(self.device), interpolate_pos_encoding=True).logits[:, 0]
         return [{"real": 1 - p, "fake": p} for p in logits.sigmoid().cpu().tolist()]
+
+
+class VideoClassifier(FineTunedClassifier):
+    """The same network after more training, on video frames with a tighter crop."""
+
+    name = "Fine-tuned video model"
+
+    def __init__(self, folder=VIDEO_DIR, device=None):
+        super().__init__(folder, device)
+        settings = json.loads((Path(folder) / "video.json").read_text())
+        self.crop_size, self.margin = settings["size"], settings["margin"]
+        self.not_sure = tuple(settings.get("not_sure", (THRESHOLD, THRESHOLD)))
+
+    @staticmethod
+    def _prepare(face_rgb):
+        return face_rgb                     # already the right size; no extra JPEG step in training
+
+
+def load_video_classifier(photo_classifier):
+    """The video model if it is on this computer, otherwise the photo model."""
+    return VideoClassifier() if (VIDEO_DIR / "video.json").exists() else photo_classifier
 
 
 def load_classifier():
@@ -162,12 +188,13 @@ def draw_results(image_bgr, faces):
 def analyse_image(image_bgr, face_detector, classifier):
     """Find every face, classify each one. Returns a dictionary the app and the CLI can show."""
     boxes = sorted(detect_faces(face_detector, image_bgr), key=lambda box: box[0])   # left to right
-    crops = [model_crop(image_bgr, box, classifier.crop_size) for box in boxes]
+    crops = [model_crop(image_bgr, box, classifier.crop_size, classifier.margin) for box in boxes]
     faces = []
     for box, crop, probabilities in zip(boxes, crops, classifier.predict(crops)):
         label, confidence, reason = verdict(probabilities, box, classifier.not_sure)
         faces.append({"box": box, "crop": crop, "real": probabilities["real"],
-                      "fake": probabilities["fake"], "label": label, "confidence": confidence, "reason": reason})
+                      "fake": probabilities["fake"], "label": label, "confidence": confidence, "reason": reason,
+                      "too_small": max(box[2], box[3]) < MIN_FACE})
     return {"faces": faces, "boxed": draw_results(image_bgr, faces)}
 
 
