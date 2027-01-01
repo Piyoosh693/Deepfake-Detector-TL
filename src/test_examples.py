@@ -71,11 +71,12 @@ def collect_video_frames():
 
 
 def main():
-    if not EXAMPLES.exists():
+    if not (EXAMPLES / "complete").exists():               # a stopped download starts again
         print("Collecting test images...")
         collect_openforensics()
         collect_stylegan()
         collect_video_frames()
+        (EXAMPLES / "complete").touch()
 
     classifier = load_classifier()
     rows = []

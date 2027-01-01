@@ -15,6 +15,8 @@ import cv2
 import mediapipe as mp
 from mediapipe.tasks.python import BaseOptions, vision
 
+from download_assets import fetch
+
 ROOT = Path(__file__).resolve().parent.parent
 MODEL_PATH = ROOT / "models" / "blaze_face_short_range.tflite"
 OUTPUT_DIR = ROOT / "outputs"
@@ -46,9 +48,11 @@ def extract_frames(video_path, every_seconds=1.0):
 # ---------- 2. Face detection ----------
 
 def load_detector(min_confidence=0.5):
-    """Load MediaPipe's BlazeFace model."""
-    if not MODEL_PATH.exists():
-        raise FileNotFoundError("Face model missing. Run: python src/download_assets.py")
+    """Load MediaPipe's BlazeFace model. Downloads it (230 KB) the first time."""
+    try:
+        fetch(MODEL_PATH.relative_to(ROOT).as_posix())
+    except OSError as error:
+        raise FileNotFoundError("Face model missing and the download failed. Check your internet connection.") from error
     # Passing the bytes (not the path) avoids Windows path problems.
     options = vision.FaceDetectorOptions(
         base_options=BaseOptions(model_asset_buffer=MODEL_PATH.read_bytes()),
@@ -171,6 +175,8 @@ def main():
     parser.add_argument("videos", nargs="+", help="one or more video files")
     parser.add_argument("--every", type=float, default=1.0, help="seconds between frames")
     args = parser.parse_args()
+    if len({Path(video).stem for video in args.videos}) < len(args.videos):
+        parser.error("two videos have the same name, so their results would overwrite each other")
     for video in args.videos:
         result = run_pipeline(video, args.every)
         print(f"{result['video']}: {result['frames']} frames, {result['faces']} faces, "

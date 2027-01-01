@@ -30,6 +30,11 @@ def usable(row, model):
     return [score for score in row[model] if score is not None]
 
 
+def with_face(rows):
+    """Only the videos with at least one clear face. The others have no score to measure."""
+    return [row for row in rows if usable(row, "video_model")]
+
+
 def video_scores(rows, model, rule="mean"):
     return np.array([RULES[rule](usable(row, model)) for row in rows])
 
@@ -120,13 +125,13 @@ def draw(report, path):
 
 
 def main():
-    tune, test, celeb = load("tune"), load("test"), load("celeb")
+    tune, test, celeb = with_face(load("tune")), load("test"), load("celeb")
     is_fake = [row["kind"] != "real" for row in tune]
     report = {
         "tune_auc_by_rule": {model: {rule: roc_auc_score(is_fake, video_scores(tune, model, rule))
                                      for rule in RULES} for model in MODELS},
-        "test": {model: measure(test, model) for model in MODELS},
-        "celeb_df": {model: measure(celeb, model) for model in MODELS},
+        "test": {model: measure(with_face(test), model) for model in MODELS},
+        "celeb_df": {model: measure(with_face(celeb), model) for model in MODELS},
         "app_answers": {"test": app_answers(test), "celeb_df": app_answers(celeb)},
     }
     (ROOT / "results" / "week3_video_report.json").write_text(json.dumps(report, indent=2) + "\n")

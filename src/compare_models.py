@@ -14,7 +14,7 @@ import numpy as np
 import torch
 from transformers import ViTForImageClassification
 
-from build_face_set import decode
+from collect_faces import decode
 from detector import model_crop
 from face_pipeline import detect_faces, extract_frames, load_detector
 from finetune import ROOT, load_faces, predict, shrink, summarise

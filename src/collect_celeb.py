@@ -36,7 +36,8 @@ def main():
         remote, path = job
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(hf_hub_download(REPO, remote, repo_type="dataset"), path)
+            shutil.copy(hf_hub_download(REPO, remote, repo_type="dataset"), path.with_suffix(".part"))
+            path.with_suffix(".part").replace(path)          # a stopped copy never looks finished
 
     with ThreadPoolExecutor(6) as pool:
         list(pool.map(fetch, jobs))

@@ -19,7 +19,6 @@ pandas>=2.0
 
 # Improved model: training and measuring
 scikit-learn>=1.4
-xgboost>=2.0
 
 # Visualisation / notebooks
 matplotlib>=3.8

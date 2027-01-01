@@ -5,22 +5,25 @@ Run from the project root (each source can run at the same time as the others):
     python src/collect_faces.py dff:wiki dff:insight dff:inpainting dff:text2img
 
 Output: data/faces/<source>.npz with crops, fake (0/1), kind and person. Not uploaded to GitHub.
-Every face gets the same crop and size, as in build_face_set.py.
+Every face gets the same crop, size and JPEG quality. Otherwise a model could cheat by
+learning "big sharp file = real" instead of looking at the face.
 """
 import sys
 import zipfile
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pyarrow.parquet as pq
 from huggingface_hub import HfFileSystem, hf_hub_download
 
-from build_face_set import decode, from_video, prepare
-from face_pipeline import load_detector
+from detector import CROP_MARGIN
+from face_pipeline import crop_face, detect_faces, extract_frames, load_detector
 
 ROOT = Path(__file__).resolve().parent.parent
 FOLDER = ROOT / "data" / "faces"
 PER_KIND = 2500
+SIZE, JPEG_QUALITY = 256, 90
 
 DFF_KINDS = {"wiki": "dff_real", "insight": "face_swap", "inpainting": "inpainting", "text2img": "text_to_image"}
 # name: (dataset, file, value of "label" that means fake or None when all are real)
@@ -30,6 +33,25 @@ TABLES = {
     "fairface": ("HuggingFaceM4/FairFace", "1.25/validation-00000-of-00001-09e3e67bb00ab4ec.parquet", None),
     "lfw": ("bitmind/lfw", "data/train-00000-of-00001.parquet", None),
 }
+
+
+def decode(data):
+    return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+
+
+def prepare(face_detector, image):
+    """Crop of the largest face, or None when no face is found."""
+    boxes = detect_faces(face_detector, image) if image is not None else []
+    if not boxes:
+        return None
+    crop = crop_face(image, max(boxes, key=lambda b: b[2] * b[3]), size=SIZE, margin=CROP_MARGIN)
+    return decode(cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])[1])
+
+
+def webcam_images():
+    """Real webcam footage of one person. Only ever used for testing."""
+    for _, frame in extract_frames(ROOT / "data" / "samples" / "head-pose-face-detection-female.mp4"):
+        yield frame, 0, "webcam_real", "webcam"
 
 
 def table_images(name):
@@ -56,7 +78,7 @@ def images(source):
     if source.startswith("dff:"):
         return dff_images(source.split(":")[1])
     if source == "webcam":
-        return ((image, fake, kind, person) for image, fake, kind, _, person in from_video())
+        return webcam_images()
     return table_images(source)
 
 
@@ -70,7 +92,7 @@ def main():
                 if ready is None:
                     missed += 1
                     continue
-                crops.append(ready[0])
+                crops.append(ready)
                 info.append((fake, kind, person))
         fake, kind, person = (np.array(column) for column in zip(*info))
         np.savez(FOLDER / f"{source.replace(':', '_')}.npz", crops=np.array(crops),

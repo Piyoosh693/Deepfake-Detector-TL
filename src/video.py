@@ -18,14 +18,26 @@ VIDEO_MARGIN = 0.5       # videos are cut to 1.5 times the face box; photos use 
 MIN_FRAMES = 3           # with fewer usable frames we do not trust an answer
 
 
-def sample_frames(path, count=FRAMES):
-    """Up to `count` evenly spaced frames: [(seconds, BGR image), ...]. ValueError if it is not a video."""
+def frame_count(path):
+    """Number of frames in a video. Some files do not store it, then we count them."""
+    video = cv2.VideoCapture(str(path))
+    total = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
+    if total <= 0:
+        total = 0
+        while video.grab():
+            total += 1
+    video.release()
+    return total
+
+
+def sample_frames(path, count=FRAMES, same_as=None):
+    """Up to `count` evenly spaced frames: [(seconds, BGR image), ...]. ValueError if it is not a video.
+
+    same_as: take the same frame numbers as from this other video, even if the lengths differ."""
     video = cv2.VideoCapture(str(path))
     fps = video.get(cv2.CAP_PROP_FPS) or 25
-    total = video.get(cv2.CAP_PROP_FRAME_COUNT)
     video.release()
-    # Some files do not store their length. Then we take one frame per second.
-    every_seconds = math.ceil(total / count) / fps if total > 0 else 1.0
+    every_seconds = math.ceil(frame_count(same_as or path) / count) / fps
     try:
         frames = extract_frames(path, every_seconds)
     except FileNotFoundError as error:

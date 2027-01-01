@@ -4,6 +4,7 @@ Run from the project root:
     python src/download_assets.py
 """
 from pathlib import Path
+from threading import Lock
 from urllib.request import urlretrieve
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -18,14 +19,23 @@ FILES = {
         INTEL + "head-pose-face-detection-female.mp4",
 }
 
-for name, url in FILES.items():
+one_at_a_time = Lock()                       # several workers may ask for the same file
+
+
+def fetch(name):
+    """Download one file, unless it is already there."""
     path = ROOT / name
-    if path.exists():
-        print("already there:", name)
-        continue
-    path.parent.mkdir(parents=True, exist_ok=True)
-    print("downloading  :", name)
-    partial = path.with_suffix(".part")      # a broken download never looks complete
-    urlretrieve(url, partial)
-    partial.replace(path)
-print("Done.")
+    with one_at_a_time:
+        if path.exists():
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        print("downloading  :", name)
+        partial = path.with_suffix(".part")      # a broken download never looks complete
+        urlretrieve(url=FILES[name], filename=partial)
+        partial.replace(path)
+
+
+if __name__ == "__main__":
+    for name in FILES:
+        fetch(name)
+    print("Done.")

@@ -35,6 +35,9 @@ CROP_MARGIN = 1.4
 MAX_SIDE = 1600          # bigger photos are shrunk first: faster, same faces
 THRESHOLD = 0.5          # call a face fake when P(fake) is at least this
 MIN_FACE = 64            # smaller face boxes (pixels) are "Not sure": validation accuracy drops from 89% to 84% at 48
+# Average and spread of each colour channel, as in the fine-tuned model's training pictures
+MEAN = torch.tensor([0.48145466, 0.4578275, 0.40821073]).view(1, 3, 1, 1)
+STD = torch.tensor([0.26862954, 0.26130258, 0.27577711]).view(1, 3, 1, 1)
 
 
 # ---------- 1. Reading an image safely ----------
@@ -104,8 +107,6 @@ class FineTunedClassifier:
     def __init__(self, source=FINETUNED_DIR, device=None):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model = ViTForImageClassification.from_pretrained(source).eval().to(self.device)
-        self.mean = torch.tensor([0.48145466, 0.4578275, 0.40821073]).view(1, 3, 1, 1)
-        self.std = torch.tensor([0.26862954, 0.26130258, 0.27577711]).view(1, 3, 1, 1)
 
     @staticmethod
     def _prepare(face_rgb):
@@ -120,7 +121,7 @@ class FineTunedClassifier:
         if not faces_rgb:
             return []
         batch = torch.from_numpy(np.stack([self._prepare(f) for f in faces_rgb]))
-        batch = (batch.permute(0, 3, 1, 2).float() / 255 - self.mean) / self.std
+        batch = (batch.permute(0, 3, 1, 2).float() / 255 - MEAN) / STD
         with torch.inference_mode():
             logits = self.model(batch.to(self.device), interpolate_pos_encoding=True).logits[:, 0]
         return [{"real": 1 - p, "fake": p} for p in logits.sigmoid().cpu().tolist()]

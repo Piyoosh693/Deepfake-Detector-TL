@@ -343,7 +343,7 @@ With the score rule alone, the model answers for 86% of the normal-size test fac
 
 ## What I tried first
 
-A linear model or XGBoost on top of the two frozen models reached about 91% on familiar fakes, but only 40-78% when a whole dataset was left out of training. Fine-tuning with self-blended images was the better direction.
+A linear model or XGBoost on top of the two frozen models reached about 91% on familiar fakes, but only 40-78% when a whole dataset was left out of training. Fine-tuning with self-blended images was the better direction. (The code is in the git history: `src/build_face_set.py`, `src/train_ensemble.py`.)
 
 ## Limits
 
@@ -370,7 +370,6 @@ streamlit run app.py
 | `src/collect_faces.py` | Downloads and crops the faces |
 | `src/finetune.py` | Self-blending, training and testing |
 | `src/compare_models.py` | Compares models, small faces, "Not sure" limits |
-| `src/build_face_set.py`, `src/train_ensemble.py` | The first experiment with XGBoost and a linear model |
 | `results/week3_*.json` | All measured numbers |
 
 ---
@@ -436,20 +435,23 @@ These numbers force an answer at 50%. The app may also say Not sure (average bet
 ## How to run
 
 ```bash
-python src/download_assets.py
 streamlit run app.py                 # photos and videos
 python src/video.py my_video.mp4     # the same check in the terminal
-python src/test_video.py             # quick self-check of the video logic
+python src/test_video.py             # quick self-checks
+python src/test_detector.py
 
-# Repeat the training (NVIDIA GPU, about 11 minutes on an RTX 4050 laptop after the downloads)
-python src/collect_videos.py --train # 770 training videos, about 1.5 GB
-python src/collect_videos.py         # 200 tuning and test videos, about 380 MB
+# Train a video model (NVIDIA GPU, and ffmpeg for the compressed copies)
+python src/collect_videos.py --train # 1470 training videos, about 2.8 GB
+python src/collect_videos.py         # 400 tuning and test videos, about 750 MB
 python src/collect_celeb.py          # 120 Celeb-DF videos, about 200 MB
-python src/collect_video_faces.py    # cut out the faces
-python src/finetune_video.py --name video
+python src/compress_videos.py        # compressed copies, like videos forwarded in a chat app
+python src/collect_video_faces.py    # cut out the faces (slow; run it again if it was interrupted)
+python src/finetune_video.py --name video --steps 3000   # or on Colab, see below
 python src/score_videos.py           # score all 320 test and tuning videos with every model
 python src/video_report.py           # numbers and charts
 ```
+
+These commands prepare a second, larger round of training (more videos, plus compressed copies). The results above are from the first round with 770 videos. To train on Google Colab instead, run `python src/pack_for_colab.py` and follow [`notebooks/week3_colab_training.ipynb`](notebooks/week3_colab_training.ipynb).
 
 The trained video model is not in this repository. Without `models/video`, the app uses the photo model for videos too.
 
@@ -458,10 +460,12 @@ The videos are not in this repository either. FaceForensics++ is for non-commerc
 | File | Purpose |
 |---|---|
 | `src/video.py` | Samples frames, scores them and gives one answer |
-| `src/test_video.py` | Self-check of the video logic |
+| `src/test_video.py`, `src/test_detector.py` | Self-checks, no trained model needed |
 | `src/collect_videos.py`, `src/collect_celeb.py` | Download the videos |
+| `src/compress_videos.py` | Makes the compressed copies |
 | `src/collect_video_faces.py` | Cuts the faces out of the training videos |
 | `src/finetune_video.py` | Trains the video model |
+| `src/pack_for_colab.py`, `notebooks/week3_colab_training.ipynb` | The same training on Google Colab |
 | `src/score_videos.py` | Scores every video with all three models |
 | `src/video_report.py` | Accuracy, confusion matrices and charts |
 | `app.py`, `src/detector.py`, `src/face_pipeline.py`, `src/finetune.py` | Changed: video upload, video model, faster frame reading, small helpers |
