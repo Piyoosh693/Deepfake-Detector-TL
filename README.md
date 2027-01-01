@@ -390,47 +390,63 @@ Video → up to 16 evenly spaced frames → faces → Fake score per frame → a
 
 ## A second model, for videos
 
-Our photo model got only 60% of the test videos right. So a copy of it was trained further on video frames. Photos still use the photo model, which did not change.
+Our photo model is weak on videos (69% and 62% on the two tests below). So a copy of it was trained further on video frames. Photos still use the photo model, which did not change.
 
-- **Data:** 770 [FaceForensics++](https://github.com/ondyari/FaceForensics) videos (compressed c23 version): 220 real and 110 from each of 5 fake methods, 32 frames per video.
-- **Pairs:** every fake frame is shown next to the real frame it was made from, so the only difference is the manipulation.
+- **Data:** 1,470 [FaceForensics++](https://github.com/ondyari/FaceForensics) videos (compressed c23 version): 420 real and 210 from each of 5 fake methods, 24 frames per video.
+- **Compressed copies:** 40% of the training pairs come from copies saved again with strong compression, like videos forwarded in a chat app.
+- **Pairs:** every fake frame is shown next to the same moment of the real video it was made from, so the only difference is the manipulation.
 - **Tighter crop:** 1.5 times the face box instead of 2.4, so small traces around the mouth survive.
 - **Light picture damage only**, plus 15% self-blended fakes.
-- A 384-pixel version was also tried. On the tuning videos it was no better than 256 pixels (AUC 0.983 and 0.978), so the faster 256-pixel version is used.
 
 ## Results
 
-120 FaceForensics++ videos (60 real, 12 from each of 5 methods) and 120 [Celeb-DF v2](https://github.com/yuezunli/celeb-deepfakeforensics) videos (60 real, 60 fake). No person in the FaceForensics++ test videos was used for training or tuning. Celeb-DF was never used for training or tuning at all.
+Four tests of 120 videos each (60 real, 60 fake): [FaceForensics++](https://github.com/ondyari/FaceForensics) with 12 fakes from each of 5 methods, [Celeb-DF v2](https://github.com/yuezunli/celeb-deepfakeforensics), and a compressed copy of both. These videos were never used to train, tune or choose a model, and no person in the FaceForensics++ test was. Celeb-DF was never used for training.
 
-| | dima806 | Our photo model | Our video model |
-|---|---|---|---|
-| **FaceForensics++ accuracy** (guessing gives 50%) | 49% | 60% | **82%** |
-| 95% range, because the test is small | 41-58% | 51-68% | 75-88% |
-| AUC | 0.51 | 0.71 | **0.95** |
-| Real videos called real | 54 of 60 | 45 of 60 | 46 of 60 |
-| Fake videos caught | 5 of 60 | 27 of 60 | **52 of 60** |
-| **Celeb-DF accuracy** | 50% | 61% | **74%** |
-| 95% range | 41-59% | 52-69% | 66-82% |
-| AUC | 0.54 | 0.68 | **0.85** |
+| | dima806 | Our photo model | Our video model | 95% range | AUC |
+|---|---|---|---|---|---|
+| **FaceForensics++** (guessing gives 50%) | 49% | 69% | **88%** | 82-94% | 0.96 |
+| **Celeb-DF** (a dataset it never trained on) | 48% | 62% | **77%** | 69-84% | 0.84 |
+| FaceForensics++, compressed again | 52% | 52% | **72%** | 64-79% | 0.81 |
+| Celeb-DF, compressed again | 49% | 57% | **67%** | 58-75% | 0.71 |
+
+The range and AUC belong to our video model. The range shows how much luck could change the number with only 120 videos.
 
 ![Confusion matrices and results by fake method](screenshots/week3_video_report.png)
 
-These numbers force an answer at 50%. The app may also say Not sure (average between 37% and 63%):
+These numbers force an answer at 50%. The app may also say Not sure (average between 27% and 73%):
 
 | | Answered | Right when it answered |
 |---|---|---|
-| FaceForensics++ | 101 of 120 | 94 (93%) |
-| Celeb-DF | 92 of 120 | 73 (79%) |
+| FaceForensics++ | 88 of 120 | 87 (99%) |
+| Celeb-DF | 54 of 120 | 47 (87%) |
+| FaceForensics++, compressed again | 60 of 120 | 53 (88%) |
+| Celeb-DF, compressed again | 41 of 120 | 32 (78%) |
+
+So it is careful: it says Not sure for about half of all videos.
 
 ## Where it succeeds and fails
 
 - **Face swaps in FaceForensics++:** all 36 caught (Deepfakes, FaceShifter, FaceSwap).
-- **Mouth-only fakes:** NeuralTextures is the hardest, 6 of 12 caught. Face2Face: 10 of 12.
-- **False alarms:** 14 of 60 real FaceForensics++ videos and 21 of 60 real Celeb-DF videos were called fake.
-- **New datasets are harder:** 74% on Celeb-DF against 82% on FaceForensics++.
+- **Mouth and expression fakes:** NeuralTextures 11 of 12, Face2Face 9 of 12. After compression only 6 of 12 each.
+- **False alarms:** 10 of 60 real FaceForensics++ videos and 18 of 60 real Celeb-DF videos were called fake.
+- **Compressed Celeb-DF is the weakest:** it misses 31 of 60 fakes.
 - **dima806 is guessing.** It calls almost every video real.
 - There are only 12 test videos per method, so those numbers are hints.
-- The tuning videos gave about 90%. That number is too optimistic, because they were used to choose the model.
+
+## What was tried
+
+Share of right answers on 480 other videos, which were used to choose the model. The results above come from new videos.
+
+| | FF++ | FF++ compressed | Celeb-DF | Celeb-DF compressed | All |
+|---|---|---|---|---|---|
+| 1. 770 videos, no compressed copies | **91%** | 63% | **74%** | 60% | 72.1% |
+| **2. 1,470 videos and compressed copies (used)** | 88% | **78%** | 73% | **64%** | **75.8%** |
+| 3. Like 2, but 50% self-blended fakes | 90% | 76% | 72% | 60% | 74.6% |
+| Average of 1 and 2 | 90% | 72% | 73% | 63% | 74.6% |
+
+- Round 2 (more videos and compressed copies) helped most. More self-blended fakes and averaging models did not help.
+- Round 1 scored only 82% on an earlier FaceForensics++ test, so one test of 120 videos can be lucky or unlucky.
+- A 384-pixel version of round 1 was no better than 256 pixels on the tuning videos.
 
 ## How to run
 
@@ -442,16 +458,16 @@ python src/test_detector.py
 
 # Train a video model (NVIDIA GPU, and ffmpeg for the compressed copies)
 python src/collect_videos.py --train # 1470 training videos, about 2.8 GB
-python src/collect_videos.py         # 400 tuning and test videos, about 750 MB
-python src/collect_celeb.py          # 120 Celeb-DF videos, about 200 MB
+python src/collect_videos.py         # 520 tuning and test videos, about 1 GB
+python src/collect_celeb.py          # 240 Celeb-DF videos, about 400 MB
 python src/compress_videos.py        # compressed copies, like videos forwarded in a chat app
 python src/collect_video_faces.py    # cut out the faces (slow; run it again if it was interrupted)
-python src/finetune_video.py --name video --steps 3000   # or on Colab, see below
-python src/score_videos.py           # score all 320 test and tuning videos with every model
+python src/finetune_video.py --name video --steps 3000   # about 25 minutes on an RTX 4050 laptop
+python src/score_videos.py           # score the test and tuning videos with every model
 python src/video_report.py           # numbers and charts
 ```
 
-These commands prepare a second, larger round of training (more videos, plus compressed copies). The results above are from the first round with 770 videos. To train on Google Colab instead, run `python src/pack_for_colab.py` and follow [`notebooks/week3_colab_training.ipynb`](notebooks/week3_colab_training.ipynb).
+To train on Google Colab instead (not tested yet), run `python src/pack_for_colab.py` and follow [`notebooks/week3_colab_training.ipynb`](notebooks/week3_colab_training.ipynb).
 
 The trained video model is not in this repository. Without `models/video`, the app uses the photo model for videos too.
 
@@ -474,7 +490,7 @@ The videos are not in this repository either. FaceForensics++ is for non-commerc
 ## Limits
 
 - 120 videos per test is a small set, so the numbers are rough.
-- **Re-compressed videos can look fake.** The original webcam sample (a real person) scores 20% and is called Real. A 10-second clip of it, saved again with stronger compression, scores 61% and gets Not sure. Videos forwarded through chat apps may have the same problem.
+- **Strong compression still hurts.** It costs 10 to 17 points of accuracy on the two tests.
 - The app checks at most 16 frames, so a short fake part in a long video can be missed.
 - People are not followed from frame to frame.
 - Only the picture is checked, not the sound.

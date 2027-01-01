@@ -14,6 +14,9 @@ from score_videos import SCORES
 from video import video_verdict
 
 MODELS = {"dima806": "dima806", "fine_tuned": "Our photo model", "video_model": "Our video model"}
+# Videos that were never used to train, tune or choose a model. "small" = compressed copies
+TESTS = {"test": "fresh", "test_compressed": "fresh_small",
+         "celeb_df": "celeb_fresh", "celeb_df_compressed": "celeb_fresh_small"}
 RULES = {                                          # ways to turn 16 frame scores into 1 video score
     "mean": np.mean,
     "median": np.median,
@@ -125,14 +128,13 @@ def draw(report, path):
 
 
 def main():
-    tune, test, celeb = with_face(load("tune")), load("test"), load("celeb")
+    tune, tests = with_face(load("tune")), {name: load(side) for name, side in TESTS.items()}
     is_fake = [row["kind"] != "real" for row in tune]
     report = {
         "tune_auc_by_rule": {model: {rule: roc_auc_score(is_fake, video_scores(tune, model, rule))
                                      for rule in RULES} for model in MODELS},
-        "test": {model: measure(with_face(test), model) for model in MODELS},
-        "celeb_df": {model: measure(with_face(celeb), model) for model in MODELS},
-        "app_answers": {"test": app_answers(test), "celeb_df": app_answers(celeb)},
+        **{name: {model: measure(with_face(rows), model) for model in MODELS} for name, rows in tests.items()},
+        "app_answers": {name: app_answers(rows) for name, rows in tests.items()},
     }
     (ROOT / "results" / "week3_video_report.json").write_text(json.dumps(report, indent=2) + "\n")
     draw(report, ROOT / "screenshots" / "week3_video_report.png")

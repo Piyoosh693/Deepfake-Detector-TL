@@ -4,7 +4,7 @@ Only the first 10 seconds are kept. Real videos saved again with strong compress
 also trains on compressed copies. A fake and the real video it was made from always get the same
 settings, so compression can never give the answer away. Needs ffmpeg (https://ffmpeg.org).
 
-data/videos/train/... -> data/videos/train_small/..., and the same for tune, final and celeb.
+data/videos/train/... -> data/videos/train_small/..., and the same for tune and every test.
 """
 import subprocess
 import zlib
@@ -20,7 +20,7 @@ def compress(path):
         return
     out.parent.mkdir(parents=True, exist_ok=True)
     # The background person's name decides the strength: 28 = light, 36 = strong
-    source = path.stem if side == "celeb" else path.stem.split("_")[0]
+    source = path.stem if side.startswith("celeb") else path.stem.split("_")[0]
     strength = 28 + zlib.crc32(source.encode()) % 9
     part = out.with_suffix(".part")          # a stopped copy never looks finished
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-threads", "2", "-i", str(path), "-an", "-t", "10",
@@ -30,7 +30,7 @@ def compress(path):
 
 
 def main():
-    paths = [p for side in ("train", "tune", "final", "celeb") for p in sorted((FOLDER / side).glob("*/*.mp4"))]
+    paths = [p for side in ("train", "tune", "final", "fresh", "celeb", "celeb_fresh") for p in sorted((FOLDER / side).glob("*/*.mp4"))]
     with ThreadPoolExecutor(5) as pool:
         list(pool.map(compress, paths))
     print(f"{len(paths)} compressed copies")

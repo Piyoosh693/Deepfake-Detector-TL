@@ -1,9 +1,9 @@
 """Week 3: download FaceForensics++ videos.
 
-    python src/collect_videos.py            400 videos for tuning and testing (about 750 MB)
+    python src/collect_videos.py            520 videos for tuning and testing (about 1 GB)
     python src/collect_videos.py --train    1470 other videos for training (about 2.8 GB)
 
-No person appears in more than one group (train, tune, test, final).
+No person appears in more than one group (train, tune, test, final, fresh).
 Dataset and terms: https://github.com/ondyari/FaceForensics
 """
 import argparse
@@ -39,13 +39,13 @@ def unused_pairs(names):
 
 
 def choose_more(names):
-    """40 more tuning pairs of videos, and a second test ("final") for the second round of training.
+    """80 more tuning videos, and a new test for every later round of training ("final", then "fresh").
 
-    After looking at the first test we improved the model, so only new people give a fair result.
+    After looking at a test we improved the model, so only new people give a fair result.
     """
     chosen = {}
-    for index, (a, b) in enumerate(unused_pairs(names)[TRAIN_PAIRS:TRAIN_PAIRS + 50]):
-        side, method = "tune" if index < 20 else "final", METHODS[index % len(METHODS)]
+    for index, (a, b) in enumerate(unused_pairs(names)[TRAIN_PAIRS:TRAIN_PAIRS + 80]):
+        side, method = "tune" if index < 20 else "final" if index < 50 else "fresh", METHODS[index % len(METHODS)]
         chosen.update([place(side, "real", a), place(side, "real", b),
                        place(side, method, f"{a}_{b}"), place(side, method, f"{b}_{a}")])
     return chosen

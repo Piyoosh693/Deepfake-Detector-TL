@@ -13,7 +13,7 @@ from video import analyse_frames, sample_frames
 
 SCORES = ROOT / "results" / "week3_video_scores.json"
 WORKERS = 6
-SIDES = ("tune", "test", "celeb")
+SIDES = ("tune", "fresh", "fresh_small", "celeb_fresh", "celeb_fresh_small")
 mine = local()                                    # each worker needs its own face detector
 
 
