@@ -376,6 +376,8 @@ streamlit run app.py
 
 # Week 3: Video Analysis and Model Comparison
 
+**Try it online:** [piyoosh-deepfake-detector.streamlit.app](https://piyoosh-deepfake-detector.streamlit.app). It runs on Streamlit Community Cloud, which also installs the system libraries in `packages.txt`. After 12 hours without visitors it sleeps and needs a moment to wake up. Please do not upload private photos or videos.
+
 The app now also takes short videos (MP4, MOV, AVI, WEBM, MKV). Explained step by step in [`notebooks/week3_video.ipynb`](notebooks/week3_video.ipynb).
 
 ```
