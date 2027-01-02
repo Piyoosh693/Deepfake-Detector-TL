@@ -2,6 +2,7 @@
 import tempfile
 from pathlib import Path
 
+import detector
 import download_assets
 import face_pipeline
 from detector import MIN_FACE, verdict
@@ -35,4 +36,10 @@ with tempfile.TemporaryDirectory() as folder:
     download_assets.urlretrieve = normal
     face_pipeline.load_detector().close()
     assert face_pipeline.MODEL_PATH.exists()
+
+# No video model here and no internet: videos fall back to the photo model instead of crashing
+def no_download(_):
+    raise OSError("no internet")
+detector.VIDEO_DIR, detector.snapshot_download = Path("missing"), no_download
+assert detector.load_video_classifier("photo model") == "photo model"
 print("All photo checks passed.")

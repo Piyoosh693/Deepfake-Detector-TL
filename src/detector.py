@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 import torch
 from PIL import Image, ImageOps
+from huggingface_hub import snapshot_download
 from transformers import AutoImageProcessor, AutoModelForImageClassification, ViTForImageClassification
 
 from face_pipeline import crop_face, detect_faces, load_detector
@@ -25,6 +26,7 @@ MODEL_URL = f"https://huggingface.co/{MODEL_ID}"
 FINETUNED_ID = "PIYOOSH29/deepfake-face-detector"
 FINETUNED_DIR = Path(__file__).resolve().parent.parent / "models" / "final"
 # A second model, trained further on video frames by src/finetune_video.py. Used for videos only.
+VIDEO_ID = "PIYOOSH29/deepfake-video-detector"
 VIDEO_DIR = FINETUNED_DIR.parent / "video"
 
 # The model was trained on 256 x 256 face pictures where the picture is about
@@ -144,8 +146,14 @@ class VideoClassifier(FineTunedClassifier):
 
 
 def load_video_classifier(photo_classifier):
-    """The video model if it is on this computer, otherwise the photo model."""
-    return VideoClassifier() if (VIDEO_DIR / "video.json").exists() else photo_classifier
+    """Our video model, from this computer or Hugging Face. If neither works, the photo model."""
+    if (VIDEO_DIR / "video.json").exists():
+        return VideoClassifier()
+    try:
+        return VideoClassifier(snapshot_download(VIDEO_ID))
+    except OSError as error:
+        print(f"WARNING: could not download {VIDEO_ID}, using the weaker photo model for videos.\n{error}")
+        return photo_classifier
 
 
 def load_classifier():

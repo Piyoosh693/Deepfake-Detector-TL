@@ -469,7 +469,7 @@ python src/video_report.py           # numbers and charts
 
 To train on Google Colab instead (not tested yet), run `python src/pack_for_colab.py` and follow [`notebooks/week3_colab_training.ipynb`](notebooks/week3_colab_training.ipynb).
 
-The trained video model is not in this repository. Without `models/video`, the app uses the photo model for videos too.
+**Trained video model:** [`PIYOOSH29/deepfake-video-detector`](https://huggingface.co/PIYOOSH29/deepfake-video-detector). The app downloads it (about 84 MB) when `models/video` is missing. Without internet it falls back to the weaker photo model and says so.
 
 The videos are not in this repository either. FaceForensics++ is for non-commercial research and education, and both datasets ask for a request form. Please read their terms before using them.
 
@@ -484,7 +484,8 @@ The videos are not in this repository either. FaceForensics++ is for non-commerc
 | `src/pack_for_colab.py`, `notebooks/week3_colab_training.ipynb` | The same training on Google Colab |
 | `src/score_videos.py` | Scores every video with all three models |
 | `src/video_report.py` | Accuracy, confusion matrices and charts |
-| `app.py`, `src/detector.py`, `src/face_pipeline.py`, `src/finetune.py` | Changed: video upload, video model, faster frame reading, small helpers |
+| `app.py`, `src/detector.py`, `src/face_pipeline.py`, `src/finetune.py` | Changed: new design, video upload, video model, faster frame reading, small helpers |
+| `.streamlit/config.toml` | Colours and fonts of the app |
 | `results/week3_video_scores.json`, `results/week3_video_report.json` | All scores and numbers |
 
 ## Limits

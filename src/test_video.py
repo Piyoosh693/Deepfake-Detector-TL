@@ -34,9 +34,16 @@ with tempfile.TemporaryDirectory() as folder:
     assert shorter == [number for number in numbers if number < 100]
 
     # A video that does not store its length is counted, so a long one cannot fill the memory
-    class NoLength(cv2.VideoCapture):
+    # (A wrapper, because Python can crash on a subclass of an OpenCV class.)
+    class NoLength:
+        def __init__(self, path):
+            self.video = normal(path)
+
         def get(self, what):
-            return 0 if what == cv2.CAP_PROP_FRAME_COUNT else super().get(what)
+            return 0 if what == cv2.CAP_PROP_FRAME_COUNT else self.video.get(what)
+
+        def __getattr__(self, name):
+            return getattr(self.video, name)
     normal, cv2.VideoCapture = cv2.VideoCapture, NoLength
     assert frame_count(Path(folder) / "401.avi") == 401 and len(sample_frames(Path(folder) / "401.avi")) <= FRAMES
     cv2.VideoCapture = normal

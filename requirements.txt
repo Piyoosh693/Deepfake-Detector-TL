@@ -11,7 +11,7 @@ torchvision>=0.17
 transformers>=5.0
 huggingface_hub>=1.0
 pillow>=10.0
-streamlit>=1.40
+streamlit>=1.50
 
 # Week 2: test examples (read Parquet files, count results)
 pyarrow>=15.0
