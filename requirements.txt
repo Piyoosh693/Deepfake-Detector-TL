@@ -4,6 +4,9 @@ numpy>=1.26
 mediapipe>=0.10.14
 
 # Deep learning (CPU build is fine for Week 1; Colab already has a GPU build)
+# The line below gives the small CPU build. Without it, Linux hosts download gigabytes of GPU files.
+# For training on an NVIDIA GPU, install the GPU build as the README explains.
+--extra-index-url https://download.pytorch.org/whl/cpu
 torch>=2.2
 torchvision>=0.17
 
